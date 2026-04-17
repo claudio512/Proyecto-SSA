@@ -1,0 +1,966 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no"/>
+<title>Documentos · Multi-X</title>
+
+<!-- ─────────────────────────────────────────────────────────────
+     TIPOGRAFÍA
+     Misma familia tipográfica que el sistema base (Barlow).
+     Barlow Condensed se usa para títulos, Barlow para texto corrido.
+──────────────────────────────────────────────────────────────── -->
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@300;400;500;600;700&family=Barlow+Condensed:wght@600;700&display=swap" rel="stylesheet"/>
+
+<!-- ─────────────────────────────────────────────────────────────
+     FIREBASE — SDK modular v10
+     Se inicializa en un módulo ES y se exponen las funciones
+     necesarias a window.* para que el código clásico (no-module)
+     pueda consumirlas. Se despacha 'fb-ready' al finalizar.
+──────────────────────────────────────────────────────────────── -->
+<script type="module">
+  import { initializeApp }
+    from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
+  import { getFirestore, collection, addDoc, serverTimestamp }
+    from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+
+  // ── Configuración del proyecto Firebase ──────────────────────
+  // ⚠️  Reemplazar con los datos del proyecto real si se migra
+  const firebaseConfig = {
+    apiKey:            "AIzaSyA9nrkIVS7o8h8865KoLWcLqeyiCzhLhwA",
+    authDomain:        "capacitaciones-29aab.firebaseapp.com",
+    projectId:         "capacitaciones-29aab",
+    storageBucket:     "capacitaciones-29aab.firebasestorage.app",
+    messagingSenderId: "1013033091630",
+    appId:             "1:1013033091630:web:d94384de993c34bb3c55bf"
+  };
+
+  const app = initializeApp(firebaseConfig);
+  const db  = getFirestore(app);
+
+  // Exponer al scope global sólo lo necesario para este módulo
+  window._db              = db;
+  window._collection      = collection;
+  window._addDoc          = addDoc;
+  window._serverTimestamp = serverTimestamp;
+  window._fbReady         = true;
+
+  document.dispatchEvent(new Event('fb-ready'));
+</script>
+
+<!-- ─────────────────────────────────────────────────────────────
+     ESTILOS
+──────────────────────────────────────────────────────────────── -->
+<style>
+
+/* ══════════════════════════════════════════════════════════════
+   RESET Y TOKENS DE DISEÑO
+   Paleta y variables idénticas al sistema base para coherencia.
+══════════════════════════════════════════════════════════════ */
+*,*::before,*::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+  --navy:         #002B4F;
+  --navy-dark:    #001e38;
+  --navy-light:   #003d6e;
+  --salmon:       #E8523A;
+  --salmon-light: #f06b55;
+  --bg:           #f4f6f8;
+  --card:         #ffffff;
+  --fg:           #0d1f2d;
+  --muted:        #6b7f8e;
+  --muted-light:  #97aab6;
+  --border:       #dce3ea;
+  --success:      #1a9e6e;
+  --danger:       #d63b2a;
+}
+
+html, body {
+  height: 100%;
+  font-family: 'Barlow', sans-serif;
+  background: var(--bg);
+  color: var(--fg);
+}
+
+/* ── Animaciones base ──────────────────────────────────────── */
+@keyframes fadeIn { from { opacity:0; transform:scale(0.98) } to { opacity:1; transform:scale(1) } }
+@keyframes fadeUp { from { opacity:0; transform:translateY(6px) } to { opacity:1; transform:translateY(0) } }
+@keyframes spin   { to   { transform:rotate(360deg) } }
+@keyframes shake  { 0%,100%{transform:translateX(0)} 25%{transform:translateX(-5px)} 75%{transform:translateX(5px)} }
+
+/* ══════════════════════════════════════════════════════════════
+   SISTEMA DE ESTADOS
+   Cada "pantalla" es un .state. Sólo el que tiene .active
+   se muestra, igual al patrón de asistencia.html.
+══════════════════════════════════════════════════════════════ */
+.state {
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 100vh;
+  padding: 2rem;
+  text-align: center;
+}
+.state.active { display: flex; animation: fadeIn 0.3s ease; }
+
+/* ── Estado: cargando ──────────────────────────────────────── */
+#s-loading .spinner {
+  width: 44px; height: 44px;
+  border: 3px solid rgba(0,43,79,0.15);
+  border-top-color: var(--navy);
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+  margin: 0 auto 1.5rem;
+}
+#s-loading p { color: var(--muted); font-size: 0.9rem; }
+
+/* ── Estado: error genérico ────────────────────────────────── */
+.state .big-icon { font-size: 3rem; margin-bottom: 1rem; }
+.state h2 {
+  font-family: 'Barlow Condensed', sans-serif;
+  font-size: 1.8rem; font-weight: 700;
+  color: var(--navy); margin-bottom: 0.5rem;
+}
+.state > p { color: var(--muted); font-size: 0.88rem; line-height: 1.6; max-width: 320px; }
+
+/* ══════════════════════════════════════════════════════════════
+   ESTADO: LOGIN  (#s-login)
+   Formulario de identificación (nombre + RUT).
+   Layout columnar: banner azul arriba + área del form abajo.
+══════════════════════════════════════════════════════════════ */
+#s-login {
+  display: none;
+  flex-direction: column;
+  min-height: 100vh;
+  text-align: left;
+  padding: 0;
+}
+#s-login.active { display: flex; }
+
+/* ── Cabecera azul marino ─────────────────────────────────── */
+.banner {
+  background: var(--navy);
+  padding: 0 2rem;
+  flex-shrink: 0;
+  position: relative;
+  overflow: hidden;
+}
+/* Círculo decorativo de fondo (igual que asistencia.html) */
+.banner::after {
+  content: '';
+  position: absolute; right: -60px; top: -60px;
+  width: 200px; height: 200px;
+  border-radius: 50%;
+  background: rgba(232,82,58,0.12);
+  pointer-events: none;
+}
+.banner-inner {
+  max-width: 520px;
+  margin: 0 auto;
+  padding: 1.4rem 0 1.2rem;
+}
+
+/* Logo en el banner */
+.banner-logo { display: flex; align-items: center; gap: 0.6rem; margin-bottom: 1rem; }
+.banner-logo-icon {
+  width: 32px; height: 32px;
+  background: var(--salmon);
+  border-radius: 5px;
+  display: flex; align-items: center; justify-content: center;
+  font-family: 'Barlow Condensed', sans-serif;
+  font-weight: 700; font-size: 13px;
+  color: #fff; letter-spacing: 0.5px;
+  flex-shrink: 0;
+}
+.banner-logo-text {
+  font-size: 0.7rem; font-weight: 600;
+  text-transform: uppercase; letter-spacing: 0.1em;
+  color: rgba(255,255,255,0.45);
+}
+.banner-tag {
+  font-size: 0.65rem; font-weight: 700;
+  letter-spacing: 0.1em; text-transform: uppercase;
+  color: rgba(232,82,58,0.9);
+  margin-bottom: 0.4rem;
+}
+.banner-title {
+  font-family: 'Barlow Condensed', sans-serif;
+  font-size: 1.5rem; font-weight: 700;
+  color: #fff; line-height: 1.2; margin-bottom: 0.6rem;
+}
+.banner-sub {
+  font-size: 0.78rem; color: rgba(255,255,255,0.55); line-height: 1.5;
+}
+
+/* ── Área del formulario de login ─────────────────────────── */
+.form-area {
+  flex: 1;
+  padding: 1.8rem 2rem 2.5rem;
+  max-width: 520px;
+  margin: 0 auto;
+  width: 100%;
+}
+.form-title {
+  font-family: 'Barlow Condensed', sans-serif;
+  font-size: 1.4rem; font-weight: 700;
+  color: var(--navy); margin-bottom: 0.2rem;
+}
+.form-sub { font-size: 0.82rem; color: var(--muted); margin-bottom: 1.6rem; }
+
+/* ── Campos de formulario ─────────────────────────────────── */
+.field { display: flex; flex-direction: column; gap: 0.4rem; margin-bottom: 1.1rem; }
+
+label {
+  font-size: 0.68rem; font-weight: 700;
+  letter-spacing: 0.09em; text-transform: uppercase;
+  color: var(--muted);
+}
+.req { color: var(--salmon); }
+
+input {
+  font-family: 'Barlow', sans-serif;
+  font-size: 1rem;
+  padding: 0.85rem 1.1rem;
+  background: var(--card);
+  border: 1.5px solid var(--border);
+  border-radius: 9px;
+  color: var(--fg); outline: none;
+  transition: border-color 0.2s, box-shadow 0.2s;
+  -webkit-appearance: none;
+  width: 100%;
+}
+input:focus {
+  border-color: var(--navy);
+  box-shadow: 0 0 0 3px rgba(0,43,79,0.1);
+}
+input.error {
+  border-color: var(--danger);
+  animation: shake 0.3s ease;
+}
+
+/* Feedback en vivo del RUT (igual que asistencia.html) */
+.rut-feedback {
+  font-size: 0.72rem; margin-top: 0.25rem;
+  min-height: 1rem; transition: color 0.2s;
+}
+.rut-feedback.ok  { color: var(--success); }
+.rut-feedback.err { color: var(--danger);  }
+
+/* ── Botón principal ───────────────────────────────────────── */
+.btn-primary {
+  width: 100%; padding: 1rem;
+  background: var(--navy); color: #fff;
+  border: none; border-radius: 9px;
+  font-family: 'Barlow', sans-serif;
+  font-size: 0.97rem; font-weight: 700;
+  cursor: pointer;
+  transition: background 0.2s, transform 0.1s, box-shadow 0.2s;
+  box-shadow: 0 4px 16px rgba(0,43,79,0.2);
+  margin-top: 0.4rem; letter-spacing: 0.02em;
+}
+.btn-primary:hover    { background: var(--navy-dark); transform: translateY(-1px); }
+.btn-primary:disabled {
+  background: #b0bec9; box-shadow: none;
+  cursor: not-allowed; transform: none;
+}
+
+/* Spinner pequeño (usado dentro de botones) */
+.spinner-sm {
+  display: inline-block; width: 16px; height: 16px;
+  border: 2px solid rgba(255,255,255,0.4);
+  border-top-color: #fff;
+  border-radius: 50%; animation: spin 0.7s linear infinite;
+  vertical-align: middle; margin-right: 8px;
+}
+
+/* Nota de privacidad al pie del form */
+.privacy {
+  text-align: center; font-size: 0.71rem;
+  color: var(--muted); margin-top: 1.1rem;
+  line-height: 1.6; padding: 0 0.5rem;
+}
+
+/* ══════════════════════════════════════════════════════════════
+   ESTADO: LISTADO DE DOCUMENTOS  (#s-docs)
+══════════════════════════════════════════════════════════════ */
+#s-docs {
+  display: none;
+  flex-direction: column;
+  min-height: 100vh;
+  text-align: left;
+  padding: 0;
+}
+#s-docs.active { display: flex; animation: fadeIn 0.3s ease; }
+
+/* ── Área del listado ─────────────────────────────────────── */
+.docs-area {
+  flex: 1;
+  padding: 1.8rem 2rem 3rem;
+  max-width: 520px;
+  margin: 0 auto;
+  width: 100%;
+}
+
+/* Bienvenida personalizada */
+.welcome-bar {
+  display: flex; align-items: center; gap: 0.5rem;
+  padding: 0.8rem 1rem;
+  background: rgba(0,43,79,0.05);
+  border: 1px solid var(--border); border-radius: 9px;
+  font-size: 0.85rem; color: var(--navy); font-weight: 600;
+  margin-bottom: 1.6rem;
+}
+.welcome-bar span { font-weight: 400; color: var(--muted); }
+
+/* Etiqueta de sección */
+.section-label {
+  font-size: 0.7rem; font-weight: 700;
+  letter-spacing: 0.1em; text-transform: uppercase;
+  color: var(--muted); margin-bottom: 0.9rem;
+  display: flex; align-items: center; gap: 0.5rem;
+}
+.section-label::after {
+  content: ''; flex: 1; height: 1px; background: var(--border);
+}
+.section-label .count-badge {
+  font-family: 'Barlow', sans-serif;
+  font-size: 0.65rem; font-weight: 700;
+  text-transform: none; letter-spacing: 0;
+  background: rgba(0,43,79,0.08); color: var(--navy);
+  padding: 0.18rem 0.6rem; border-radius: 20px;
+}
+
+/* ── Tarjeta de documento ─────────────────────────────────── */
+.doc-card {
+  display: grid;
+  grid-template-columns: 42px 1fr auto;
+  gap: 0.9rem;
+  align-items: center;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 1rem 1.2rem;
+  margin-bottom: 0.75rem;
+  transition: border-color 0.2s, box-shadow 0.2s;
+  animation: fadeUp 0.3s ease both;
+}
+.doc-card:hover {
+  border-color: var(--navy-light);
+  box-shadow: 0 3px 14px rgba(0,43,79,0.08);
+}
+
+/* Ícono PDF */
+.doc-icon {
+  width: 42px; height: 42px;
+  background: rgba(232,82,58,0.08);
+  border-radius: 8px;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 1.25rem; flex-shrink: 0;
+}
+
+/* Info del documento */
+.doc-info { min-width: 0; }
+.doc-name {
+  font-size: 0.88rem; font-weight: 600; color: var(--fg);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  margin-bottom: 0.18rem;
+}
+.doc-meta { font-size: 0.72rem; color: var(--muted-light); }
+/* Estado de descarga por documento */
+.doc-status {
+  font-size: 0.7rem; color: var(--muted);
+  margin-top: 0.25rem; min-height: 0.9rem;
+  transition: color 0.2s;
+}
+.doc-status.ok  { color: var(--success); }
+.doc-status.err { color: var(--danger);  }
+
+/* Botón de descarga por tarjeta */
+.btn-download {
+  padding: 0.5rem 0.95rem;
+  background: var(--navy); color: #fff;
+  border: none; border-radius: 7px;
+  font-family: 'Barlow', sans-serif;
+  font-size: 0.78rem; font-weight: 700;
+  cursor: pointer; white-space: nowrap; flex-shrink: 0;
+  transition: background 0.2s, transform 0.1s;
+  display: flex; align-items: center; gap: 0.35rem;
+}
+.btn-download:hover    { background: var(--navy-dark); transform: translateY(-1px); }
+.btn-download:disabled {
+  background: #b0bec9; cursor: not-allowed; transform: none;
+}
+
+/* ── Botón de cerrar sesión ───────────────────────────────── */
+.btn-logout {
+  background: none; border: 1.5px solid var(--border);
+  color: var(--muted); padding: 0.6rem 1rem;
+  border-radius: 7px; font-family: 'Barlow', sans-serif;
+  font-size: 0.8rem; font-weight: 600; cursor: pointer;
+  transition: all 0.18s; margin-top: 1.6rem; width: 100%;
+}
+.btn-logout:hover { border-color: var(--danger); color: var(--danger); }
+
+/* ── Toast de notificaciones (igual que index.html) ──────── */
+.toast {
+  position: fixed; bottom: 2rem; right: 2rem;
+  background: var(--navy); border-radius: 8px;
+  padding: 0.9rem 1.4rem; font-size: 0.85rem;
+  color: #fff; box-shadow: 0 8px 32px rgba(0,0,0,0.2);
+  z-index: 999; transform: translateY(20px); opacity: 0;
+  transition: all 0.3s; pointer-events: none;
+}
+.toast.show { transform: translateY(0); opacity: 1; }
+.toast.ok  { background: var(--success); }
+.toast.err { background: var(--danger);  }
+
+/* ── Responsive ──────────────────────────────────────────── */
+@media (max-width: 420px) {
+  .banner { padding: 0 1.2rem; }
+  .form-area, .docs-area { padding: 1.4rem 1.2rem 2.5rem; }
+  .doc-card { grid-template-columns: 38px 1fr; gap: 0.7rem; }
+  /* En pantallas muy pequeñas el botón se mueve debajo del nombre */
+  .btn-download { grid-column: 2; justify-self: start; margin-top: 0.4rem; }
+}
+
+</style>
+</head>
+<body>
+
+<!-- ══════════════════════════════════════════════════════════════
+     ESTADO 1: CARGANDO
+     Visible mientras el módulo Firebase inicializa.
+     Se oculta automáticamente al despachar el evento 'fb-ready'.
+══════════════════════════════════════════════════════════════ -->
+<div id="s-loading" class="state active">
+  <div class="spinner"></div>
+  <p>Cargando aplicación…</p>
+</div>
+
+<!-- ══════════════════════════════════════════════════════════════
+     ESTADO 2: LOGIN
+     El usuario ingresa nombre y RUT.
+     No se valida acceso — solo se registra quién ingresó.
+══════════════════════════════════════════════════════════════ -->
+<div id="s-login" class="state">
+
+  <!-- Cabecera con branding -->
+  <div class="banner">
+    <div class="banner-inner">
+      <div class="banner-logo">
+        <div class="banner-logo-icon">MX</div>
+        <div class="banner-logo-text">Multi-X · Documentos</div>
+      </div>
+      <div class="banner-tag">📄 Acceso a documentos</div>
+      <div class="banner-title">Repositorio de Documentos</div>
+      <div class="banner-sub">
+        Identifícate para acceder a los archivos disponibles.
+        Tu acceso quedará registrado.
+      </div>
+    </div>
+  </div>
+
+  <!-- Formulario -->
+  <div class="form-area">
+    <div class="form-title">Identificación</div>
+    <div class="form-sub">
+      Ingresa tu nombre completo y RUT para continuar.
+    </div>
+
+    <!-- Campo: Nombre completo -->
+    <div class="field">
+      <label for="inp-nombre">Nombre completo <span class="req">*</span></label>
+      <input
+        type="text"
+        id="inp-nombre"
+        placeholder="Ej: María González Pérez"
+        autocomplete="name"
+        autocapitalize="words"
+        inputmode="text"
+      />
+    </div>
+
+    <!-- Campo: RUT con validación en vivo -->
+    <div class="field">
+      <label for="inp-rut">RUT <span class="req">*</span></label>
+      <input
+        type="text"
+        id="inp-rut"
+        placeholder="12.345.678-9"
+        autocomplete="off"
+        inputmode="text"
+        oninput="validarRutEnVivo(this)"
+        onkeydown="if(event.key==='Enter') doLogin()"
+      />
+      <div class="rut-feedback" id="rut-feedback"></div>
+    </div>
+
+    <button class="btn-primary" id="btn-login" onclick="doLogin()">
+      Ingresar →
+    </button>
+
+    <div class="privacy">
+      🔒 Tu nombre y RUT se guardan únicamente con fines de
+      trazabilidad de acceso. No se compartirán con terceros.
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════════════════════════
+     ESTADO 3: LISTADO DE DOCUMENTOS
+     Muestra los PDFs configurados en CATALOGO_DOCUMENTOS.
+     Cada descarga queda registrada en Firestore.
+══════════════════════════════════════════════════════════════ -->
+<div id="s-docs" class="state">
+
+  <!-- Cabecera con branding (reutiliza .banner) -->
+  <div class="banner">
+    <div class="banner-inner">
+      <div class="banner-logo">
+        <div class="banner-logo-icon">MX</div>
+        <div class="banner-logo-text">Multi-X · Documentos</div>
+      </div>
+      <div class="banner-tag">📂 Documentos disponibles</div>
+      <div class="banner-title">Repositorio de Documentos</div>
+    </div>
+  </div>
+
+  <!-- Área de contenido -->
+  <div class="docs-area">
+
+    <!-- Bienvenida personalizada con el nombre ingresado -->
+    <div class="welcome-bar">
+      👤 <span id="welcome-nombre">—</span>
+    </div>
+
+    <!-- Encabezado de sección con contador -->
+    <div class="section-label">
+      Archivos disponibles
+      <span class="count-badge" id="docs-count">—</span>
+    </div>
+
+    <!-- Tarjetas generadas dinámicamente por renderDocs() -->
+    <div id="docs-list"></div>
+
+    <!-- Botón para cerrar sesión y volver al formulario -->
+    <button class="btn-logout" onclick="cerrarSesion()">
+      ← Cerrar sesión
+    </button>
+
+  </div>
+</div>
+
+<!-- ── Toast global ─────────────────────────────────────────── -->
+<div class="toast" id="toast"></div>
+
+
+<!-- ══════════════════════════════════════════════════════════════
+     JAVASCRIPT PRINCIPAL
+══════════════════════════════════════════════════════════════ -->
+<script>
+
+// ─────────────────────────────────────────────────────────────
+// CATÁLOGO DE DOCUMENTOS
+//
+// Define aquí los PDFs disponibles para descarga.
+// Cada objeto representa un archivo alojado en Azure Blob Storage.
+//
+// Campos:
+//   id      → Identificador único (snake_case, sin espacios)
+//   nombre  → Etiqueta legible mostrada en la tarjeta
+//   archivo → Nombre sugerido al descargar en el dispositivo
+//   tamano  → Texto descriptivo (solo visual, no se valida)
+//   url     → URL completa del blob en Azure.
+//             Puede ser una URL pública o con SAS token.
+//
+// ⚠️  Reemplazar cada `url` con la URL real del blob.
+// ─────────────────────────────────────────────────────────────
+const CATALOGO_DOCUMENTOS = [
+  {
+    id:      "doc_001",
+    nombre:  "Manejo de Carros",
+    archivo: "10-A Manejo de Carros v3.pdf",
+    tamano:  "3.3 MB",
+    url:     "https://blobnuevosclientes.blob.core.windows.net/aplicativo-sso/10-A%20Manejo%20de%20Carros%20v3.pdf?SAS_TOKEN"
+
+  },
+  {
+    id:      "doc_002",
+    nombre:  "Operación Transpaleta Eléctrica",
+    archivo: "11-A Operación Transpaleta Eléctrica v3.pdf",
+    tamano:  "2.23 MB",
+    url:     "https://blobnuevosclientes.blob.core.windows.net/aplicativo-sso/11-A%20Operaci%C3%B3n%20Transpaleta%20El%C3%A9ctrica%20v3.pdf?SAS_TOKEN"
+  }
+  // ← Agregar más documentos con el mismo formato
+];
+
+// ─────────────────────────────────────────────────────────────
+// SESIÓN ACTIVA
+//
+// Estado en memoria de la sesión actual. Se limpia al cerrar
+// sesión o recargar la página — sin uso de localStorage.
+// ─────────────────────────────────────────────────────────────
+let sesionActual = {
+  nombre:   null,   // Nombre ingresado por el usuario
+  rut:      null,   // RUT normalizado (formato: 12345678-9)
+  logDocId: null    // ID del documento de acceso en Firestore
+};
+
+// ─────────────────────────────────────────────────────────────
+// UTILIDAD — esperar Firebase
+//
+// Patrón del sistema base: si Firebase no está listo,
+// espera el evento 'fb-ready' antes de continuar.
+// ─────────────────────────────────────────────────────────────
+function waitForFirebase() {
+  return new Promise(resolve => {
+    if (window._fbReady) { resolve(); return; }
+    document.addEventListener('fb-ready', resolve, { once: true });
+  });
+}
+
+// ─────────────────────────────────────────────────────────────
+// UTILIDAD — manejo de estados (pantallas)
+// ─────────────────────────────────────────────────────────────
+function showState(id) {
+  document.querySelectorAll('.state').forEach(el => el.classList.remove('active'));
+  const el = document.getElementById(id);
+  if (el) el.classList.add('active');
+}
+
+// ─────────────────────────────────────────────────────────────
+// UTILIDAD — toast de notificaciones (igual que index.html)
+// ─────────────────────────────────────────────────────────────
+let _toastTimer = null;
+function toast(msg, tipo = '') {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.className   = 'toast show' + (tipo === 'ok' ? ' ok' : tipo === 'err' ? ' err' : '');
+  if (_toastTimer) clearTimeout(_toastTimer);
+  _toastTimer = setTimeout(() => { el.className = 'toast'; }, 3200);
+}
+
+// ─────────────────────────────────────────────────────────────
+// UTILIDAD — escape de HTML
+// Previene XSS en contenido generado dinámicamente.
+// Patrón directo de index.html: function esc(s)
+// ─────────────────────────────────────────────────────────────
+function esc(s) {
+  return (s || '')
+    .replace(/&/g,  '&amp;')
+    .replace(/</g,  '&lt;')
+    .replace(/>/g,  '&gt;')
+    .replace(/"/g,  '&quot;');
+}
+
+// ─────────────────────────────────────────────────────────────
+// UTILIDAD — marcar campo con error
+// Añade clase .error (borde rojo + shake), elimina al foco.
+// ─────────────────────────────────────────────────────────────
+function markError(id) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.classList.add('error');
+  el.focus();
+  setTimeout(() => el.classList.remove('error'), 600);
+}
+
+// ─────────────────────────────────────────────────────────────
+// VALIDACIÓN RUT CHILENO
+//
+// Algoritmo módulo 11. Idéntico al de asistencia.html para
+// mantener consistencia en todo el sistema.
+// ─────────────────────────────────────────────────────────────
+function calcularDV(cuerpo) {
+  let suma = 0, mult = 2;
+  for (let i = cuerpo.length - 1; i >= 0; i--) {
+    suma += parseInt(cuerpo[i]) * mult;
+    mult  = mult === 7 ? 2 : mult + 1;
+  }
+  const r = 11 - (suma % 11);
+  if (r === 11) return '0';
+  if (r === 10) return 'k';
+  return String(r);
+}
+
+function validarRut(rutCompleto) {
+  const limpio = rutCompleto.replace(/[\.\s]/g, '').toLowerCase();
+  if (limpio.length < 2) return { valido: false, msg: '' };
+
+  const cuerpo = limpio.slice(0, -1);
+  const dv     = limpio.slice(-1);
+
+  if (!/^\d+$/.test(cuerpo))
+    return { valido: false, msg: 'El cuerpo del RUT debe ser numérico' };
+  if (cuerpo.length < 7 || cuerpo.length > 8)
+    return { valido: false, msg: 'El RUT debe tener 7 u 8 dígitos' };
+
+  const dvEsperado = calcularDV(cuerpo);
+  if (dv !== dvEsperado)
+    return { valido: false, msg: `Dígito verificador incorrecto (esperado: ${dvEsperado.toUpperCase()})` };
+
+  return { valido: true, msg: '✓ RUT válido' };
+}
+
+// Validación en tiempo real mientras el usuario escribe
+function validarRutEnVivo(input) {
+  const fb  = document.getElementById('rut-feedback');
+  const val = input.value.trim();
+  if (!val || val.length < 4) { fb.textContent = ''; fb.className = 'rut-feedback'; return; }
+  const r = validarRut(val);
+  fb.textContent = r.msg;
+  fb.className   = 'rut-feedback ' + (r.valido ? 'ok' : 'err');
+}
+
+// Devuelve el RUT en formato normalizado: "12345678-9"
+function normalizarRut(rut) {
+  const limpio = rut.replace(/[\.\s]/g, '').toLowerCase();
+  return limpio.slice(0, -1) + '-' + limpio.slice(-1).toUpperCase();
+}
+
+// ─────────────────────────────────────────────────────────────
+// LOGIN
+//
+// Valida los campos, registra el acceso en Firestore y
+// transiciona al listado de documentos.
+//
+// Colección Firestore: "accesos_documentos"
+// Un documento por sesión. Las descargas se agregan como
+// subcolección ("descargas") dentro del mismo documento.
+// ─────────────────────────────────────────────────────────────
+async function doLogin() {
+  const nombre = document.getElementById('inp-nombre').value.trim();
+  const rut    = document.getElementById('inp-rut').value.trim();
+
+  // Validar nombre
+  if (!nombre) { markError('inp-nombre'); return; }
+
+  // Validar RUT
+  if (!rut) { markError('inp-rut'); return; }
+  const rutResult = validarRut(rut);
+  if (!rutResult.valido) {
+    const fb = document.getElementById('rut-feedback');
+    fb.textContent = rutResult.msg || 'RUT inválido';
+    fb.className   = 'rut-feedback err';
+    markError('inp-rut');
+    return;
+  }
+
+  // Bloquear botón durante la operación async
+  const btn = document.getElementById('btn-login');
+  btn.disabled  = true;
+  btn.innerHTML = '<span class="spinner-sm"></span>Ingresando…';
+
+  try {
+    await waitForFirebase();
+
+    const rutNorm = normalizarRut(rut);
+
+    // ── Guardar el acceso en Firestore ────────────────────────
+    // Registro del ingreso: quién accedió y cuándo.
+    // Las descargas se registrarán en la subcolección al ocurrir.
+    const docRef = await window._addDoc(
+      window._collection(window._db, 'accesos_documentos'),
+      {
+        nombre:      nombre,
+        rut:         rutNorm,
+        timestamp:   window._serverTimestamp(),
+        userAgent:   navigator.userAgent,
+        idioma:      navigator.language || 'es',
+        aplicativo:  'Repositorio Documentos'
+      }
+    );
+
+    // Guardar estado de sesión en memoria
+    sesionActual.nombre   = nombre;
+    sesionActual.rut      = rutNorm;
+    sesionActual.logDocId = docRef.id;
+
+    // Personalizar bienvenida
+    document.getElementById('welcome-nombre').textContent = nombre;
+
+    // Construir tarjetas de documentos
+    renderDocs();
+
+    // Cambiar a pantalla de documentos
+    showState('s-docs');
+
+  } catch (e) {
+    console.error('[doLogin] Error al registrar acceso:', e);
+    toast('❌ Error al conectar. Intenta nuevamente.', 'err');
+    btn.disabled  = false;
+    btn.innerHTML = 'Ingresar →';
+  }
+}
+
+// ─────────────────────────────────────────────────────────────
+// RENDERIZAR TARJETAS DE DOCUMENTOS
+//
+// Genera el HTML de cada tarjeta dinámicamente desde
+// CATALOGO_DOCUMENTOS. Usa animaciones escalonadas (delay).
+// ─────────────────────────────────────────────────────────────
+function renderDocs() {
+  const lista    = document.getElementById('docs-list');
+  const contador = document.getElementById('docs-count');
+
+  const total = CATALOGO_DOCUMENTOS.length;
+  contador.textContent = total + ' archivo' + (total !== 1 ? 's' : '');
+
+  lista.innerHTML = CATALOGO_DOCUMENTOS.map((doc, i) => `
+    <div class="doc-card" style="animation-delay:${i * 0.07}s">
+
+      <div class="doc-icon">📄</div>
+
+      <div class="doc-info">
+        <div class="doc-name" title="${esc(doc.nombre)}">${esc(doc.nombre)}</div>
+        <div class="doc-meta">PDF · ${esc(doc.tamano)}</div>
+        <div class="doc-status" id="status-${esc(doc.id)}"></div>
+      </div>
+
+      <button
+        class="btn-download"
+        id="btn-${esc(doc.id)}"
+        onclick="descargar('${esc(doc.id)}')"
+      >
+        ↓ Descargar
+      </button>
+
+    </div>
+  `).join('');
+}
+
+// ─────────────────────────────────────────────────────────────
+// DESCARGA DE DOCUMENTO
+//
+// Flujo:
+//   1. Deshabilita el botón y muestra spinner
+//   2. Dispara descarga del PDF desde Azure Blob Storage
+//   3. Registra la descarga en Firestore (subcolección)
+//   4. Actualiza estado visual de la tarjeta
+// ─────────────────────────────────────────────────────────────
+async function descargar(docId) {
+  // Buscar el documento en el catálogo
+  const doc = CATALOGO_DOCUMENTOS.find(d => d.id === docId);
+  if (!doc) return;
+
+  const btn    = document.getElementById('btn-'    + doc.id);
+  const status = document.getElementById('status-' + doc.id);
+
+  // Estado visual: descargando
+  btn.disabled  = true;
+  btn.innerHTML = '<span class="spinner-sm"></span>';
+  status.textContent = 'Descargando…';
+  status.className   = 'doc-status';
+
+  try {
+    // ── 1. Disparar descarga desde Azure Blob Storage ─────────
+    // Se crea un <a> temporal con download + click programático.
+    // Nota: si el blob es cross-origin sin CORS configurado,
+    // el navegador puede abrir en nueva pestaña en vez de descargar.
+    const link    = document.createElement('a');
+    link.href     = doc.url;
+    link.download = doc.archivo;
+    link.target   = '_blank';
+    link.rel      = 'noopener noreferrer';
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+
+    // ── 2. Registrar la descarga en Firestore ─────────────────
+    // Subcolección: accesos_documentos/{sesionId}/descargas
+    // Vincula la descarga a la sesión activa del usuario.
+    await window._addDoc(
+      window._collection(
+        window._db,
+        'accesos_documentos', sesionActual.logDocId,
+        'descargas'
+      ),
+      {
+        docId:     doc.id,
+        nombre:    doc.nombre,
+        archivo:   doc.archivo,
+        timestamp: window._serverTimestamp(),
+        // Se repite rut/nombre para facilitar queries sin join
+        rut:       sesionActual.rut,
+        nombre_usuario: sesionActual.nombre
+      }
+    );
+
+    // Feedback positivo
+    status.textContent = '✓ Descarga iniciada';
+    status.className   = 'doc-status ok';
+    toast('✅ Descargando: ' + doc.nombre.slice(0, 40) + '…', 'ok');
+
+  } catch (e) {
+    console.error('[descargar] Error:', e);
+    status.textContent = '❌ Error al descargar';
+    status.className   = 'doc-status err';
+    toast('❌ No se pudo iniciar la descarga.', 'err');
+
+  } finally {
+    // Rehabilitar botón después de 2 s
+    setTimeout(() => {
+      if (btn) { btn.disabled = false; btn.innerHTML = '↓ Descargar'; }
+    }, 2000);
+  }
+}
+
+// ─────────────────────────────────────────────────────────────
+// CERRAR SESIÓN
+// Limpia la sesión en memoria y vuelve al formulario de login.
+// ─────────────────────────────────────────────────────────────
+function cerrarSesion() {
+  sesionActual = { nombre: null, rut: null, logDocId: null };
+
+  // Limpiar formulario para el siguiente usuario
+  document.getElementById('inp-nombre').value  = '';
+  document.getElementById('inp-rut').value     = '';
+  document.getElementById('rut-feedback').textContent = '';
+  document.getElementById('rut-feedback').className   = 'rut-feedback';
+
+  const btn = document.getElementById('btn-login');
+  btn.disabled  = false;
+  btn.innerHTML = 'Ingresar →';
+
+  showState('s-login');
+  setTimeout(() => document.getElementById('inp-nombre').focus(), 200);
+}
+
+// ─────────────────────────────────────────────────────────────
+// MODO QUIOSCO
+// Bloquea menú contextual y shortcuts de DevTools para
+// dispositivos de acceso público (patrón de asistencia.html).
+// ─────────────────────────────────────────────────────────────
+document.addEventListener('contextmenu', e => e.preventDefault());
+document.addEventListener('keydown', e => {
+  if (
+    e.key === 'F12' ||
+    (e.ctrlKey && e.shiftKey && ['I','J','C'].includes(e.key)) ||
+    (e.ctrlKey && e.key === 'u')
+  ) e.preventDefault();
+});
+
+// ─────────────────────────────────────────────────────────────
+// INICIALIZACIÓN
+//
+// Espera el evento 'fb-ready' del módulo Firebase (igual que
+// asistencia.html) y luego muestra el formulario de login.
+// Incluye un timeout de seguridad por si Firebase tarda.
+// ─────────────────────────────────────────────────────────────
+document.addEventListener('fb-ready', () => {
+  showState('s-login');
+  setTimeout(() => document.getElementById('inp-nombre').focus(), 300);
+});
+
+// Timeout de seguridad: si Firebase no responde en 8s, igual mostramos la UI
+setTimeout(() => {
+  if (document.getElementById('s-loading').classList.contains('active')) {
+    console.warn('[Init] Timeout esperando Firebase. Mostrando app de todos modos.');
+    showState('s-login');
+  }
+}, 8000);
+
+</script>
+</body>
+</html>
